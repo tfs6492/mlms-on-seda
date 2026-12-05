@@ -1452,6 +1452,235 @@ ggsave("figs/forest_two_fits.png", p_forest_two, width = 8, height = 6, dpi = 30
 
 ```
 
+### Isolating the t4 Error Structure: Frequentist Weighted Fits
+
+The comparisons above change two things at once when moving from `lmer` to t4 + se: the error distribution and the use of the reported standard errors. To isolate the t4 error structure, we fit the reported-SE model without Bayes and without Student-t errors, and compare it with the brms t4 + se fit. The only remaining difference is then the error distribution (and the priors, which we check below).
+
+`lmer` can take weights, but they enter multiplicatively: the residual variance of school $i$ is $\sigma^2 / w_i$. With $w_i = 1 / SE_i^2$, the residual variance is proportional to $SE_i^2$, so the model assumes that all of the residual variation is measurement error. The `brms` `se(..., sigma = TRUE)` model instead adds the two: the residual variance is $\sigma^2 + SE_i^2$, with $\sigma^2$ the true between-school variation and $SE_i^2$ the known measurement error. `lmer` cannot fix part of the residual variance at a known value, so it cannot fit the additive model. `glmmTMB` can: we fix the residual standard deviation to each school's reported SE with an offset in `dispformula` (log scale), and add a school-level random intercept whose variance plays the role of $\sigma^2$.
+
+Fitting the `lmer` inverse-variance weighted model. The weights are rescaled to have mean 1, so that $\sigma$ is the residual SD of a school with average weight; the rescaling does not change the fixed effects or the log-likelihood. The weighted fit moves several estimates away from every other fit: the TPS economic disadvantage slope is -0.213 (against about -0.23 elsewhere), the Hispanic share slope nearly doubles (0.097 against 0.055), the charter district SD rises from 0.07 to 0.10, and the economic disadvantage and district SES interactions shrink to 0.071 and -0.015.
+
+```{r lmer-weighted-fit}
+seda_an <- seda_an |>
+  mutate(w_se = 1 / gcs_mn_lrn_ol_se^2,
+         w_se = w_se / mean(w_se),
+         school_id = factor(row_number()))
+
+fit.full.rndm.int.w <- lmerTest::lmer(
+  gcs_mn_lrn_ol ~ factor(charter) + charter_share_dist_c +
+    perecd_c + lep_c + perblk_c + perhsp_c + perasn_c +
+    log_enrl_c + n_grades_c +
+    sesavgall_c + perecd_dist_c + hsecdnec_c + urbanicity_dist +
+    factor(charter):perecd_c + factor(charter):lep_c +
+    factor(charter):perblk_c + factor(charter):perhsp_c +
+    factor(charter):perasn_c + factor(charter):log_enrl_c +
+    factor(charter):n_grades_c + factor(charter):sesavgall_c +
+    factor(charter):perecd_dist_c +
+    (1 | stateabb) + (0 + factor(charter) | sedalea),
+  data = seda_an,
+  weights = w_se
+)
+
+summary(fit.full.rndm.int.w)
+
+```
+
+Fitting the additive model in `glmmTMB`: the Gaussian counterpart of the brms `se(..., sigma = TRUE)` fits. `dispformula = ~ 0 + offset(log(gcs_mn_lrn_ol_se))` fixes each school's residual SD at its reported SE, and `(1 | school_id)` estimates the true between-school SD on top of it. The estimates reproduce the brms Gaussian + se fit almost exactly: the between-school SD is 0.185 (brms: 0.185), the district SDs are 0.069 (TPS) and 0.070 (charter) with correlation 0.43, and the state SD is 0.055. The true between-school SD (0.185) is much larger than the typical reported SE (0.02 to 0.15), so most of the residual variation is real and not measurement error. This is why the multiplicative `lmer` weights, which treat all of it as measurement error, give large schools with small SEs too much influence.
+
+```{r tmb-se-fit}
+fit.full.rndm.int.tmb.se <- glmmTMB::glmmTMB(
+  gcs_mn_lrn_ol ~ factor(charter) + charter_share_dist_c +
+    perecd_c + lep_c + perblk_c + perhsp_c + perasn_c +
+    log_enrl_c + n_grades_c +
+    sesavgall_c + perecd_dist_c + hsecdnec_c + urbanicity_dist +
+    factor(charter):perecd_c + factor(charter):lep_c +
+    factor(charter):perblk_c + factor(charter):perhsp_c +
+    factor(charter):perasn_c + factor(charter):log_enrl_c +
+    factor(charter):n_grades_c + factor(charter):sesavgall_c +
+    factor(charter):perecd_dist_c +
+    (1 | stateabb) + (0 + factor(charter) | sedalea) +
+    (1 | school_id),
+  # residual SD of school i fixed at its reported SE (log scale)
+  dispformula = ~ 0 + offset(log(gcs_mn_lrn_ol_se)),
+  data = seda_an,
+  REML = TRUE
+)
+
+summary(fit.full.rndm.int.tmb.se)
+
+```
+
+Comparing the three frequentist fits by AIC. The fixed effects are the same, so we refit with ML and compare the log-likelihoods directly. All three are Gaussian likelihoods for the same outcome with 30 parameters. The additive model is clearly best (AIC -16,882), ahead of the inverse-variance weighted `lmer` (-15,912) and the unweighted `lmer` (-15,096). Using the reported SEs helps either way, but the additive variance structure fits much better than the multiplicative one.
+
+```{r freq-se-aic}
+freq_ml <- list(
+  "lmer (unweighted)"          = update(fit.full.rndm.int, REML = FALSE),
+  "lmer, weights = 1/SE^2"     = update(fit.full.rndm.int.w, REML = FALSE),
+  "glmmTMB, sigma^2 + SE^2"    = update(fit.full.rndm.int.tmb.se, REML = FALSE)
+)
+tibble(
+  model  = names(freq_ml),
+  logLik = sapply(freq_ml, \(m) as.numeric(logLik(m))),
+  df     = sapply(freq_ml, \(m) attr(logLik(m), "df")),
+  AIC    = sapply(freq_ml, AIC)
+) |>
+  mutate(dAIC = AIC - min(AIC))
+
+```
+
+Collecting the estimates of the two frequentist weighted fits (Wald intervals), with the same term names as the brms fits.
+
+```{r freq-se-df}
+get_freq <- function(est, se, label) {
+  tibble(term = gsub("factor\\(charter\\)", "factorcharter", names(est)),
+         model = label, est = unname(est),
+         lo = unname(est - 1.96 * se), hi = unname(est + 1.96 * se))
+}
+lmer_w_df <- get_freq(fixef(fit.full.rndm.int.w),
+                      sqrt(diag(vcov(fit.full.rndm.int.w))),
+                      "lmer, weights = 1/SE^2")
+tmb_se_df <- get_freq(glmmTMB::fixef(fit.full.rndm.int.tmb.se)$cond,
+                      sqrt(diag(vcov(fit.full.rndm.int.tmb.se)$cond)),
+                      "glmmTMB Gaussian + se")
+
+```
+
+A table of the key coefficients. The step from the `glmmTMB` Gaussian + se fit to the brms Gaussian + se fit isolates the priors and the estimation method; the step from the brms Gaussian + se fit to the brms t4 + se fit isolates the t4 error structure.
+
+The `glmmTMB` and brms Gaussian + se fits agree to the third decimal on every key coefficient, so the priors and the Bayesian estimation have no material effect. Moving from Gaussian + se to t4 + se, with the reported SEs held fixed, reproduces the shifts seen earlier between the unweighted Gaussian and t4 fits: the charter gap falls from 0.054 to 0.043, the Mundlak term shrinks from -0.033 to -0.022 and its interval now includes zero, the economic disadvantage interaction falls from 0.106 to 0.077, the grade span interaction halves (-0.011 to -0.006) and its interval now includes zero, and the district SES interaction shrinks from -0.028 to -0.022 but still excludes zero. The three TPS slopes barely move. These changes therefore come from the t4 error structure and not from the reported SEs. Adding the SEs alone changes the key coefficients by at most 0.009 (`lmer` against `glmmTMB` Gaussian + se, the economic disadvantage interaction).
+
+```{r freq-se-table}
+iso_levels <- c("lmer (Gaussian)", "lmer, weights = 1/SE^2",
+                "glmmTMB Gaussian + se", "brms Gaussian + se", "brms t4 + se")
+iso_df <- bind_rows(lmer_df, lmer_w_df, tmb_se_df, g_se_df, t4_se_df) |>
+  filter(term %in% names(key_two)) |>
+  mutate(model = factor(model, levels = iso_levels),
+         term  = factor(key_two[term], levels = key_two))
+
+iso_df |>
+  mutate(cell = sprintf("%.3f [%.3f, %.3f]", est, lo, hi)) |>
+  select(term, model, cell) |>
+  pivot_wider(names_from = model, values_from = cell) |>
+  knitr::kable()
+
+```
+
+The shift attributable to the t4 error structure alone (brms t4 + se minus the Gaussian + se fits), next to the shift between the two Gaussian + se fits (priors and estimation method).
+
+```{r freq-se-shift}
+iso_df |>
+  select(term, model, est) |>
+  pivot_wider(names_from = model, values_from = est) |>
+  transmute(term,
+            `t4 effect (vs. glmmTMB)` = `brms t4 + se` - `glmmTMB Gaussian + se`,
+            `t4 effect (vs. brms)`    = `brms t4 + se` - `brms Gaussian + se`,
+            `prior/method effect`     = `brms Gaussian + se` - `glmmTMB Gaussian + se`) |>
+  knitr::kable(digits = 3)
+
+```
+
+The forest plot of the same comparison. Under LOO, the t4 + se fit is ahead of the Gaussian + se fit by about 1,066 ELPD points (see above), so the fit that moves the Mundlak term and the grade span interaction toward zero is also the clearly preferred one.
+
+```{r forest-plot-iso, fig.width=8, fig.height=7}
+p_forest_iso <- ggplot(iso_df |>
+                         mutate(panel = factor(
+                           ifelse(grepl(" x ", term), "Interactions", "Main effects"),
+                           levels = c("Main effects", "Interactions")),
+                           term = factor(term, levels = rev(key_two))),
+                       aes(x = est, y = term, colour = model)) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_pointrange(aes(xmin = lo, xmax = hi),
+                  position = position_dodge(width = 0.8), size = 0.3) +
+  facet_wrap(~ panel, scales = "free", ncol = 1) +
+  scale_colour_okabeito() +
+  labs(x = "Estimate (95% interval)", y = NULL, colour = NULL) +
+  theme_bw() +
+  theme(legend.position = "bottom") +
+  guides(colour = guide_legend(nrow = 2))
+p_forest_iso
+ggsave("figs/forest_t4_isolation.png", p_forest_iso, width = 8, height = 7, dpi = 300)
+
+```
+
+### Sampling Error by Charter/TPS Status
+
+RQ1c also asks whether any Charter/TPS difference in the school-level variance is sampling error. The models above have one residual variance for both sectors. Here we let it differ by sector, once without the reported SEs (`dispformula = ~ factor(charter)`) and once with them (a school-level random intercept with a separate variance for each sector, on top of the reported SEs). Both fits have the same fixed effects, so they can be compared by REML.
+
+```{r tmb-sector-fits}
+# without the reported SEs: sector-specific residual SD
+fit.full.rndm.int.tmb.sector <- update(
+  fit.full.rndm.int.tmb.se,
+  . ~ . - (1 | school_id),
+  dispformula = ~ factor(charter)
+)
+
+# with the reported SEs: sector-specific true between-school SD
+fit.full.rndm.int.tmb.se.sector <- update(
+  fit.full.rndm.int.tmb.se,
+  . ~ . - (1 | school_id) + diag(0 + factor(charter) | school_id)
+)
+
+```
+
+Comparing the variances. Without the SEs, the school-level residual variance is 0.0407 for TPS and 0.0487 for charters. With them, the true between-school variance is 0.0338 for TPS and 0.0414 for charters. The reported SEs account for about 17% of the TPS residual variance and 15% of the charter residual variance. Charter SEs are only slightly larger on average (mean squared SE 0.0049 against 0.0045), so the charter/TPS gap is not sampling error: the ratio of charter to TPS variance is 1.20 without the SEs and 1.22 with them. Charter schools are more heterogeneous within their district than TPS, net of the predictors.
+
+```{r tmb-sector-compare}
+# residual SD by sector, without the reported SEs (log-linear dispersion model)
+disp <- glmmTMB::fixef(fit.full.rndm.int.tmb.sector)$disp
+sd_total <- exp(c(TPS = disp[[1]], Charter = disp[[1]] + disp[[2]]))
+
+# true between-school SD by sector, with the reported SEs
+sd_true <- attr(VarCorr(fit.full.rndm.int.tmb.se.sector)$cond$school_id, "stddev")
+
+sector_var <- tibble(
+  sector = c("TPS", "Charter"),
+  total_var = unname(sd_total^2),
+  true_var = unname(sd_true^2),
+  sampling_share = 1 - true_var / total_var,
+  mean_se2 = c(mean(seda_an$gcs_mn_lrn_ol_se[seda_an$charter == 0]^2),
+               mean(seda_an$gcs_mn_lrn_ol_se[seda_an$charter == 1]^2))
+)
+sector_var
+
+```
+
+Wald 95% intervals for the true between-school SDs (on the log scale, then exponentiated), and an LRT of the sector-specific variance against the pooled one. The intervals do not overlap (TPS 0.183 to 0.185, charter 0.197 to 0.210), and the LRT strongly prefers separate variances (chi-square = 38.6 on 1 df, p \< 0.0001).
+
+```{r tmb-sector-lrt}
+th <- summary(fit.full.rndm.int.tmb.se.sector$sdr, "fixed")
+th <- th[rownames(th) == "theta", ]
+# the last two theta entries are the log-SDs of the school_id effects
+th_school <- tail(th, 2)
+exp(cbind(est = th_school[, 1],
+          lo = th_school[, 1] - 1.96 * th_school[, 2],
+          hi = th_school[, 1] + 1.96 * th_school[, 2]))
+
+# same fixed effects, so the REML fits are compared directly
+anova(fit.full.rndm.int.tmb.se, fit.full.rndm.int.tmb.se.sector)
+
+```
+
+Caching the results used by the written report (`mlms_on_seda_report.Rmd`).
+
+```{r t4-isolation-cache}
+# iso_cache <- list(
+#   coefs = bind_rows(lmer_df, lmer_w_df, tmb_se_df, g_se_df, t4_se_df),
+#   aic = tibble(model = names(freq_ml),
+#                logLik = sapply(freq_ml, \(m) as.numeric(logLik(m))),
+#                AIC = sapply(freq_ml, AIC)),
+#   tmb_sd = c(
+#     school  = attr(VarCorr(fit.full.rndm.int.tmb.se)$cond$school_id, "stddev")[[1]],
+#     tps     = attr(VarCorr(fit.full.rndm.int.tmb.se)$cond$sedalea, "stddev")[[1]],
+#     charter = attr(VarCorr(fit.full.rndm.int.tmb.se)$cond$sedalea, "stddev")[[2]],
+#     state   = attr(VarCorr(fit.full.rndm.int.tmb.se)$cond$stateabb, "stddev")[[1]]),
+#   lmer_w_sigma = sigma(fit.full.rndm.int.w),
+#   sector = sector_var,
+#   sector_lrt = anova(fit.full.rndm.int.tmb.se, fit.full.rndm.int.tmb.se.sector)
+# )
+# saveRDS(iso_cache, "model-objects/t4_isolation_cache.rds")
+
+```
+
 ### Checking the t4 Assumption
 
 Standardizing the residuals of the two t4 fits, so that they can be compared with the theoretical t4 quantiles. The raw residuals are divided by the fitted scale; in the weighted fit they are divided by each school's total scale, the square root of the squared scale plus the squared reported standard error.
