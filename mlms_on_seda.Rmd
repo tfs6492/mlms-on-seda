@@ -254,7 +254,7 @@ ecology.fit1 <- glmmTMB(
 
 ```
 
-The sample is the 21,504 schools in 925 districts (39 states) that contain both Charter and TPS schools. Within a district, charters tend to be smaller (log enrollment: -1.70) and to span more grades (+1.15 per grade), and have a lower share of economically disadvantaged students (-6.10) and higher Black (+4.54), Hispanic (+5.62), and Asian (+2.61) shares. The district-mean coefficients are contextual effects: the between-district effect minus the within-district one. Their signs are mostly opposite to the school-level ones, which is the ecological-fallacy pattern. The random-intercept standard deviations are 0.55 (districts) and 0.46 (states) on the logit scale.
+The sample is the 21,504 schools in 925 districts (39 states) that contain both charter and TPS schools. The coefficients are on the log-odds scale. Within a district, charters tend to be smaller (log enrollment: -1.70) and to span more grades (+1.15 per grade), and have a lower share of economically disadvantaged students (-6.10) and higher Black (+4.54), Hispanic (+5.62), and Asian (+2.61) shares. The district-mean coefficients are contextual effects: the between-district effect minus the within-district one. Their signs are mostly opposite to the school-level ones, which is the ecological-fallacy pattern. The random-intercept standard deviations are 0.55 (districts) and 0.46 (states) on the logit scale.
 
 ```{r ecological-inspect-one}
 # saveRDS(ecology.fit1, "model-objects/ecology_fit1.rds")
@@ -330,7 +330,7 @@ ecology.fit2 <-
 
 ```
 
-With the log number of schools as an offset, the model describes the share of a district's schools that are charters. That share is higher where the Black share (+2.11), economic segregation (+2.91), and grade span (+0.60) are higher, and lower where the Asian share (-2.09), enrollment (-0.27), and the rural locale (-1.06) are. The state variance is large (3.31): states differ a great deal in how many charters they have.
+With the log number of schools as an offset, the model describes the share of a district's schools that are charters (coefficients on the log scale). That share is higher where the Black share (+2.11), economic segregation (+2.91), and grade span (+0.60) are higher, lower where the Asian share (-2.09) and enrollment (-0.27) are higher, and lower in rural districts (-1.06). The state variance is large (3.31): states differ a great deal in how many charters they have.
 
 ```{r ecological-inspect-two}
 # saveRDS(ecology.fit2, "model-objects/ecology_fit2.rds")
@@ -340,7 +340,7 @@ summary(ecology.fit2)
 
 ```
 
-Confirming that the model is not zero-inflated: the observed number of zeros matches the number simulated from the fitted model (ratio 1.001, p = 0.64).
+A DHARMa test finds no zero-inflation in the negative binomial model: the observed number of zeros matches the number simulated from the fitted model (ratio 1.001, p = 0.64).
 
 ```{r ecological-dharma-two}
 simulationOutput <- DHARMa::simulateResiduals(ecology.fit2)
@@ -428,7 +428,7 @@ ggsave("figs/pairs.png", plot = p_pairs, width = 12, height = 12, dpi = 300)
 
 ### Model Fits
 
-Fitting an unconditional means model (UCM).
+Fitting an unconditional means model (UCM; M0 in the report).
 
 ```{r fit-ucm}
 
@@ -442,7 +442,7 @@ fit.ucm <- lmerTest::lmer(
 
 ```
 
-Adding a fixed effect for charter status to the UCM.
+Adding a fixed effect for charter status to the UCM (M1).
 
 ```{r fit-charter-fixef}
 fit.charter.fixef <- lmerTest::lmer(
@@ -454,7 +454,7 @@ fit.charter.fixef <- lmerTest::lmer(
 
 ```
 
-Adding a Mundlak term - the centered share of charter schools in districts - to the previous fit.
+Adding a Mundlak term (the centered share of charter schools in the district) to the previous fit (M2).
 
 ```{r fit-charter-mundlak}
 fit.charter.mundlak <- lmerTest::lmer(
@@ -468,7 +468,7 @@ fit.charter.mundlak <- lmerTest::lmer(
 
 ```
 
-Adding random effects: a random intercept for state and charter/TPS status-specific district effects.
+Replacing the single district intercept with district effects specific to Charter/TPS status, keeping the random intercept for state (M3).
 
 ```{r fit-charter-rndm}
 fit.charter.rndm <- lmerTest::lmer(
@@ -481,7 +481,7 @@ fit.charter.rndm <- lmerTest::lmer(
 
 ```
 
-Fitting a model with the previously added random effects and all predictors.
+Fitting a model with the previously added random effects and all predictors (the full model, M4).
 
 ```{r fit-full-rndm}
 # .full - with all predictors
@@ -500,37 +500,37 @@ fit.full.rndm <- lmerTest::lmer(
 
 ### Model Object Summary Outputs
 
-Examining summary outputs off all the baseline model objects.
+Examining the summary outputs of all the baseline model objects.
 
-The UCM documents how the variation splits between and within the grouping factors. Taking the ICC as the proportion of total variance at a level, about 6.9% of the variance in learning rates is between states (0.0037), 12.7% is between districts within states (0.0068), and 80.4% is within districts, at the school level (0.0431). School-level predictors might explain some of that 80%; district- and state-level predictors might explain some of the rest.
+The UCM (M0) documents how the variation splits between and within the grouping factors. Taking the ICC as the proportion of total variance at a level, about 6.9% of the variance in learning rates is between states (0.0037), 12.7% is between districts within states (0.0068), and 80.4% is within districts, at the school level (0.0431). School-level predictors might explain some of that 80%; district- and state-level predictors might explain some of the rest.
 
 ```{r summary-ucm}
 summary(fit.ucm)
 
 ```
 
-Charters score higher than TPS by 0.076 GCS (SE 0.004), controlling for the differences between districts and states.
+In M1, charter learning rates are 0.076 GCS higher than TPS learning rates (SE 0.004), net of the differences between districts and states.
 
 ```{r summary-charter-fixef}
 summary(fit.charter.fixef)
 
 ```
 
-With the Mundlak term, the within-district charter gap rises to 0.085, and the district charter share is -0.115 (t = -7.4). Districts with more charters have lower learning rates, and the Charter/TPS coefficient is now the contrast net of that district-level difference.
+In M2, with the Mundlak term, the within-district charter gap rises to 0.085, and the district charter share is -0.115 (t = -7.4). Districts with more charters have lower average learning rates, and the Charter/TPS coefficient is now the contrast net of that district-level difference.
 
 ```{r summary-charter-mundlak}
 summary(fit.charter.mundlak)
 
 ```
 
-With district effects specific to Charter/TPS status, charter schools vary less across districts (variance 0.0055) than TPS do (0.0072). The two district effects are correlated at 0.51: a district that is high for TPS tends to be high for charters too.
+In M3, with district effects specific to Charter/TPS status, charter schools vary less across districts (variance 0.0055) than TPS do (0.0072). The two district effects are correlated at 0.51: a district that is high for TPS tends to be high for charters too.
 
 ```{r summary-charter-rndm}
 summary(fit.charter.rndm)
 
 ```
 
-In the full model, the charter gap shrinks to 0.043, the Mundlak term to -0.035 (p = 0.022), and the district correlation to 0.29. The economically disadvantaged share is the largest school-level predictor (-0.223 per unit share). The Asian (+0.243), LEP (+0.071), and Hispanic (+0.060) shares are positive, and enrollment (-0.029) is negative. The Black share (p = 0.058), district economic disadvantage, economic segregation, and the rural and suburban locale terms are not distinguishable from zero.
+In the full model (M4), the charter gap shrinks to 0.043, the Mundlak term to -0.035 (p = 0.022), and the district correlation to 0.29. The economically disadvantaged share is negative (-0.223 per unit share). The Asian (+0.243), LEP (+0.071), and Hispanic (+0.060) shares are positive, and enrollment (-0.029) is negative. The Black share (p = 0.058), district economic disadvantage, economic segregation, and the rural and suburban locale terms are not distinguishable from zero.
 
 ```{r summary-full-rndm}
 summary(fit.full.rndm)
@@ -545,7 +545,7 @@ coefs
 
 ### Likelihood-Ratio Tests
 
-A likelihood-ratio test on the model with the Mundlak term versus the same model with random effects added: since the models do not differ in fixed effects, we do not refit (i.e., we stay in REML). The random effects counterpart is preferred under the LRT (chi-square = 147.6 on 2 df, p \< 0.0001), and AIC falls from -12,120 to -12,263. A boundary-corrected p-value would be even smaller, so the conclusion does not change.
+A likelihood-ratio test on the model with the Mundlak term versus the same model with random effects added: since the models do not differ in fixed effects, we do not refit (i.e., we stay in REML). The random effects counterpart (M3) is preferred under the LRT (chi-square = 147.6 on 2 df, p \< 0.0001), and the REML AIC falls from -12,120 to -12,263. A boundary-corrected p-value would be even smaller, so the conclusion does not change.
 
 ```{r lrt-mundlak-vs-rndm}
 
@@ -577,7 +577,7 @@ fit.full.rndm.ml <- update(object = fit.full.rndm, REML = FALSE)
 
 ### Information Criteria
 
-Comparing the AIC and BIC values of all the refit model objects. Both are fit by ML, since the fixed effects differ, and all five models use the same observations. AIC and BIC both fall steadily from the UCM to the full random effects model, and the full model is the best on both. Differences of about 2 BIC points are weak evidence, and these gaps run from hundreds to thousands of points, so the two criteria agree and there is no tension to resolve.
+Comparing the AIC and BIC values of all the refit model objects. Both are fit by ML, since the fixed effects differ, and all five models use the same observations. AIC and BIC both fall at every step from the UCM to the full random effects model, so the full model is the best on both and the two criteria never disagree. The smallest drop is from the charter fixed-effect model to the Mundlak model (BIC -44); the other steps lower both criteria by hundreds to thousands of points.
 
 #### AIC Comparison
 
@@ -639,18 +639,18 @@ sig2state.full.rndm <- VarCorr(fit.full.rndm)$stateabb[1, 1]
 
 ```
 
-### Pseudo-R\^2 Calculations
+### Pseudo-$R^2$ Calculations
 
-Computing pseudo-R\^2 values: the proportional reduction in each variance component from `fit.charter.rndm` to `fit.full.rndm`. The residual (within) value is R\^2_W; the district- and state-level values are R\^2_B for their level.
+Computing pseudo-$R^2$ values: the proportional reduction in each variance component from `fit.charter.rndm` (M3) to `fit.full.rndm` (M4). The residual (within) value is $R^2_W$; the district- and state-level values are $R^2_B$ for their level.
 
-| Component         | Pseudo-R\^2 |
-|-------------------|-------------|
-| Residual (within) | 0.031       |
-| TPS district      | 0.335       |
-| State             | 0.173       |
-| Charter district  | -0.425      |
+| Component         | Pseudo-$R^2$ |
+|-------------------|--------------|
+| Residual (within) | 0.031        |
+| TPS district      | 0.335        |
+| State             | 0.173        |
+| Charter district  | -0.425       |
 
-Within-district (school-level) variance falls by only about 3%, so the predictors mostly explain the between-level components. The negative value for the charter district variance means that variance increased once the predictors were added: this kind of re-shuffling is common once the mean is better specified, and it should be read alongside the change in the district correlation.
+Within-district (school-level) variance falls by only about 3%, so the predictors mostly explain the between-level components. The negative value for the charter district variance means that variance increased once the predictors were added: this kind of reallocation of variance across levels is common once the mean is better specified, and it should be read alongside the change in the district correlation.
 
 ```{r pseudo-r2}
 # pseudo-R^2 for each variance component, fit.charter.rndm vs. fit.full.rndm
@@ -714,7 +714,7 @@ dqplot <- function(x, label) {
 
 ```
 
-Residual plots all point towards substantial deviations from normality. The school residuals have heavy tails, with the lower tail more extreme (scaled residuals range from -15.1 to 8.0), and the BLUPs fail the normality check as well: the TPS district BLUPs, for example, show a sharp central peak and an S-shaped QQ plot, which means heavy tails. This does not mean the model is wrong, but it should be noted and followed up.
+All residual and BLUP plots for the full model (M4) show substantial deviations from normality. The school residuals have heavy tails, with the lower tail more extreme (scaled residuals range from -15.1 to 8.0), and the BLUPs fail the normality check as well: the TPS district BLUPs, for example, show a sharp central peak and an S-shaped QQ plot, which means heavy tails. This does not mean the model is wrong, but it motivates the robustness extension below.
 
 ```{r resid-plots}
 par(mfrow = c(1, 2))
@@ -741,7 +741,7 @@ save_base_plot("figs/resid_l3_state.png")
 
 ### Model Fit
 
-The interaction model lets the response surface differ by Charter/TPS status, so each slope can have its own return in charter schools. Fitting a "full" model with interactions between Charter/TPS status and the school composition predictors (economically disadvantaged, LEP, Black, Hispanic, and Asian shares, enrollment, grade span), district SES, and district economic disadvantage. The charter share, economic segregation, and locale terms are not interacted.
+The interaction model (M5) lets the response surface differ by Charter/TPS status, so that each slope can differ between charters and TPS. Fitting a "full" model with interactions between Charter/TPS status and the school composition predictors (economically disadvantaged, LEP, Black, Hispanic, and Asian shares, enrollment, grade span), district SES, and district economic disadvantage. The charter share, economic segregation, and locale terms are not interacted.
 
 ```{r interaction-model-fit}
 
@@ -765,7 +765,7 @@ fit.full.rndm.int <- lmerTest::lmer(
 
 ### Summary Output
 
-Inspecting the summary output. Three interactions are distinguishable from zero. For economic disadvantage, the slope is -0.233 for TPS and about -0.118 for charters (interaction +0.115, p \< 0.001): poverty is associated with lower learning rates in both, about half as steeply in charters. For grade span, the slope is +0.010 for TPS and about zero for charters (-0.011, p = 0.002). For district SES, the slope is +0.018 for TPS and -0.012 for charters (-0.029, p = 0.003). The other interactions are not significant. The Charter/TPS gap at the centered means falls to +0.055; the charter district variance drops (0.0078 to 0.0053), and the residual variance is unchanged (0.0411).
+Inspecting the summary output. Three interactions are distinguishable from zero. For economic disadvantage, the slope is -0.233 for TPS and about -0.118 for charters (interaction +0.115, p \< 0.001): poverty is associated with lower learning rates in both, about half as steeply in charters. For grade span, the slope is +0.010 for TPS and about zero for charters (-0.011, p = 0.002). For district SES, the slope is +0.018 for TPS and -0.012 for charters (-0.029, p = 0.003). The other interactions are not distinguishable from zero. The Charter/TPS gap at the centered means is +0.055; compared with M4, the charter district variance drops (0.0078 to 0.0053), the district correlation rises (0.29 to 0.44), and the residual variance is unchanged (0.0411).
 
 ```{r interaction-model-summary}
 summary(fit.full.rndm.int)
@@ -789,7 +789,7 @@ wt.p_val <- unname(wt$result$chi2["P"])
 
 ### Interaction vs. No Interaction LRT
 
-Another LRT, comparing the full random effects models with and without interaction terms: since the fixed effects are not the same, we refit the models with ML. The LRT supports the choice of the "full" model with the interaction terms added (chi-square = 121.6 on 9 df, p \< 0.0001). AIC falls from -14,992 to -15,096, and BIC also falls (-14,805 to -14,829), so both criteria favor the interaction model.
+Another LRT, comparing the full random effects models with and without interaction terms: since the fixed effects are not the same, we refit the models with ML. The LRT favors the interaction model (M5) over the full model without interactions (M4) (chi-square = 121.6 on 9 df, p \< 0.0001). AIC falls from -14,992 to -15,096, and BIC also falls (-14,805 to -14,829), so both criteria favor the interaction model.
 
 ```{r lrt-noint-int}
 # use an LRT on ML fits (refit = TRUE) since the fixed effects differ
@@ -826,7 +826,7 @@ eta_charter.int <- blups_dist.int[rownames(blups_dist.int) %in% dist_with(1), "f
 
 ### BLUP Normality Assessment
 
-BLUPs continue to display non-normal appearances.
+The residuals and BLUPs of the interaction model (M5) remain clearly non-normal.
 
 ```{r int-resid-plots}
 par(mfrow = c(1, 2))
@@ -877,7 +877,7 @@ eps.outlier.dat |> count(charter)
 
 ### Reported Outcome SEs and Outliers
 
-Plotting a histogram of the reported standard errors for the learning rate outcome variable for the entire analysis sample. The reported standard errors range from about 0.02 to 0.15 and are right-skewed, which is why the extension below treats them as information about measurement error.
+Plotting a histogram of the reported standard errors for the learning rate outcome variable for the entire analysis sample. The reported standard errors range from about 0.02 to 0.15 and are right-skewed. The extension below uses them as information about measurement error.
 
 ```{r hist-se-all}
 hist(x = seda_an$gcs_mn_lrn_ol_se)
@@ -893,9 +893,9 @@ save_base_plot("figs/hist_se_outliers.png")
 
 ```
 
-## Robustness Extension: t4 Error Structure, Weighting, Combined
+## Robustness Extension: t4 Error Structure, Reported SEs, Combined
 
-The Gaussian error model is easily surprised, because its thin tails put very little probability on extreme observations. Many natural phenomena have thicker tails, with rare, extreme observations that are not measurement errors but real events. A robust regression reduces the influence of such observations by replacing the Gaussian with a Student-t distribution. We do not usually try to estimate the degrees of freedom: instead we assume they are small (here, 4) in order to reduce the influence of outliers. We also pass each school's reported standard error to the model, so that the model knows how precisely each learning rate was measured.
+Gaussian errors have thin tails, so they put very little probability on extreme observations, and a few such observations can pull hard on the estimates. Many natural phenomena have thicker tails, with rare, extreme observations that are not measurement errors but real events. A robust regression reduces the influence of such observations by replacing the Gaussian with a Student-t distribution. Rather than estimate the degrees of freedom, we fix them at a small value (4) to limit the influence of outliers. We also pass each school's reported standard error to the model, so that the model knows how precisely each learning rate was measured.
 
 ### Default Priors
 
@@ -1014,7 +1014,7 @@ summary(fit.prior.only)
 
 ```
 
-A prior predictive simulation shows what the priors imply about observable outcomes, which helps diagnose bad choices. Comparing quantiles of the simulated and observed outcomes: the simulated outcomes span -4.8 to 6.9 (0.1% to 99.9%), against 0.18 to 1.92 observed.
+A prior predictive simulation shows what the priors imply about observable outcomes, which helps diagnose bad choices. Comparing quantiles of the simulated and observed outcomes: the simulated outcomes span -4.8 to 6.9 (0.1st to 99.9th percentile), against 0.18 to 1.92 observed.
 
 ```{r prior-predictive-quantiles}
 yrep <- posterior_predict(fit.prior.only)
@@ -1025,7 +1025,7 @@ quantile(seda_an$gcs_mn_lrn_ol, c(.001, .01, .05, .25, .5, .75, .95, .99, .999))
 
 ```
 
-Only 59% of the simulated outcomes fall between 0 and 2 GCS, against 99.9% of the observed ones. The priors are wider than the data. With 54,074 schools the likelihood dominates, so these wide priors are harmless here, but they are not tight.
+Only 59% of the simulated outcomes fall between 0 and 2 GCS, against 99.9% of the observed ones. The priors are therefore much wider than the data, but with 54,074 schools the likelihood dominates, so this is harmless.
 
 ```{r prior-predictive-share}
 # share of simulated and observed outcomes between 0 and 2 GCS
@@ -1137,7 +1137,7 @@ fit.full.rndm.int.brm.t4 <- brms::brm(
 
 ```
 
-Reading in the t4 fit and inspecting the summary. The fixed effects are close to the Gaussian ones, but the residual scale is much smaller (0.15 against 0.20), because the thick tails absorb the extreme observations. The district and state standard deviations are unchanged (about 0.07 and 0.06). The charter share coefficient moves from -0.03 to -0.02, and its interval now includes zero; the economic disadvantage interaction falls from 0.11 to 0.08.
+Reading in the t4 fit and inspecting the summary. Compared with the Gaussian brms fit, the fixed effects are close to the Gaussian ones, but the residual scale is much smaller (0.15 against 0.20), because the thick tails absorb the extreme observations. The district and state standard deviations are unchanged (about 0.07 and 0.06). The charter share coefficient moves from -0.03 to -0.02, and its interval now includes zero; the economic disadvantage interaction falls from 0.11 to 0.08.
 
 ```{r brms-load-t4}
 # saveRDS(fit.full.rndm.int.brm.t4, "model-objects/fit.full.rndm.int.brm.t4.RDS")
@@ -1163,7 +1163,7 @@ rstan::check_hmc_diagnostics(fit.full.rndm.int.brm.t4$fit)
 
 ```
 
-Posterior predictive check and LOO diagnostics. PSIS-LOO gives one Pareto k per observation, and large k values flag influential observations. The t4 fit has no observation with k above 0.7 (the maximum is about 0.59), whereas the Gaussian fit has 4. The relative influence of the extreme schools has been much reduced.
+Posterior predictive check and LOO diagnostics. PSIS-LOO gives one Pareto k per observation, and large k values flag influential observations. The t4 fit has no observation with k above 0.7 (the maximum is about 0.59), whereas the Gaussian fit has 4, so t4 errors sharply reduce the influence of the extreme schools.
 
 ```{r t4-ppc-loo}
 # posterior predictive checks & LOO outlier diagnosis
@@ -1181,7 +1181,7 @@ loo_compare(list(gaussian = loo_g, t4 = loo_t4))
 
 ```
 
-### Gaussian BRMS Fit, Weighted by Reported Outcome SEs
+### Gaussian BRMS Fit with Reported Outcome SEs (Gaussian + se)
 
 Adding each school's reported standard error through `se(..., sigma = TRUE)`: the model's residual scale is then combined with each school's own reported measurement error, so noisier schools count for less.
 
@@ -1207,7 +1207,7 @@ fit.full.rndm.int.brm.g.se <- brms::brm(
 
 ```
 
-Reading in the weighted Gaussian fit.
+Reading in the Gaussian + se fit.
 
 ```{r brms-load-gaussian-se}
 # saveRDS(
@@ -1220,7 +1220,7 @@ fit.full.rndm.int.brm.g.se <-readRDS(
 
 ```
 
-Summary and sampler diagnostics for the weighted Gaussian fit: no divergent transitions, no saturated tree depth, no energy problems, and `Rhat` of 1.00 to 1.01. The residual scale is 0.19.
+Summary and sampler diagnostics for the Gaussian + se fit: no divergent transitions, no saturated tree depth, no energy problems, and `Rhat` of 1.00 to 1.01. The residual scale is 0.19.
 
 ```{r gaussian-se-diagnostics}
 summary(fit.full.rndm.int.brm.g.se)
@@ -1241,7 +1241,7 @@ plot(loo_g_se, labelpoints = TRUE)
 
 ```
 
-### Coerced t4 Error Structure BRMS Fit, Weighted by Reported Outcome SEs
+### Coerced t4 Error Structure BRMS Fit with Reported Outcome SEs (t4 + se)
 
 Combining the two extensions: t4 errors with the degrees of freedom fixed at 4, and each school's reported standard error.
 
@@ -1348,7 +1348,7 @@ lmer_df <- as.data.frame(summary(fit.full.rndm.int)$coefficients) |>
 
 ```
 
-Collecting the brms estimates for the unweighted fits, as posterior means with 95% credible intervals.
+Collecting the brms estimates for the fits without the reported SEs, as posterior means with 95% credible intervals.
 
 ```{r forest-brms-df}
 # brms: fixef() already returns posterior mean and 95% credible interval
@@ -1369,7 +1369,7 @@ lmer_df$term <- gsub("factor\\(charter\\)", "factorcharter", lmer_df$term)
 
 ```
 
-Collecting the brms estimates for the weighted fits.
+Collecting the brms estimates for the + se fits.
 
 ```{r forest-se-df}
 g_se_df  <- get_brms(fit.full.rndm.int.brm.g.se,  "brms Gaussian + se")
@@ -1452,7 +1452,7 @@ ggsave("figs/forest_two_fits.png", p_forest_two, width = 8, height = 6, dpi = 30
 
 ```
 
-### Isolating the t4 Error Structure: Frequentist Weighted Fits
+### Isolating the t4 Error Structure: Frequentist Fits with the Reported SEs
 
 The comparisons above change two things at once when moving from `lmer` to t4 + se: the error distribution and the use of the reported standard errors. To isolate the t4 error structure, we fit the reported-SE model without Bayes and without Student-t errors, and compare it with the brms t4 + se fit. The only remaining difference is then the error distribution (and the priors, which we check below).
 
@@ -1528,7 +1528,7 @@ tibble(
 
 ```
 
-Collecting the estimates of the two frequentist weighted fits (Wald intervals), with the same term names as the brms fits.
+Collecting the estimates of the two frequentist fits that use the reported SEs (Wald intervals), with the same term names as the brms fits.
 
 ```{r freq-se-df}
 get_freq <- function(est, se, label) {
@@ -1683,7 +1683,7 @@ Caching the results used by the written report (`mlms_on_seda_report.Rmd`).
 
 ### Checking the t4 Assumption
 
-Standardizing the residuals of the two t4 fits, so that they can be compared with the theoretical t4 quantiles. The raw residuals are divided by the fitted scale; in the weighted fit they are divided by each school's total scale, the square root of the squared scale plus the squared reported standard error.
+Standardizing the residuals of the two t4 fits, so that they can be compared with the theoretical t4 quantiles. The raw residuals are divided by the fitted scale; in the t4 + se fit they are divided by each school's total scale, the square root of the squared scale plus the squared reported standard error.
 
 ```{r t4-std-resid}
 # t4 fit: raw residual / sigma
@@ -1719,9 +1719,9 @@ ggsave("figs/t_quantile_qq.png", p_t_qq, width = 10, height = 5, dpi = 300)
 
 ## Summary of Findings
 
-**Variance partition (RQ1a).** About 80% of the variance in learning rates is within districts (the school level), 13% is between districts, and 7% is between states. In the baseline random effects model, charter schools vary less across districts than TPS do, and the two district effects are positively correlated (0.51 in the baseline model, 0.29 in the full model).
+**Variance partition (RQ1a).** About 80% of the variance in learning rates is within districts (the school level), 13% is between districts, and 7% is between states. In M3, charter schools vary less across districts than TPS do, and the two district effects are positively correlated (0.51 in M3, 0.29 in M4, and 0.44 in M5). Within districts, charters are more heterogeneous than TPS: in the interaction model (M5), the school-level variance of charters is about 1.2 times that of TPS, with or without the reported standard errors.
 
-**Response surface (RQ1b).** The within-district Charter/TPS gap shrinks from +0.085 to +0.043 once school and district composition are controlled, and the interaction model puts it at +0.055 at the centered means. The effects of the predictors are not homogeneous across Charter/TPS status: the joint Wald test on the nine interaction terms rejects equal slopes (chi-square = 130 on 9 df, p \< 0.0001), and three of the nine interactions are distinguishable from zero. In each case the slope for charter schools is the TPS slope plus the interaction term, net of the other predictors and of the district- and state-level random effects.
+**Response surface (RQ1b).** The within-district Charter/TPS gap shrinks from +0.085 to +0.043 once school and district composition are controlled (M2 to M4), and the interaction model (M5) puts it at +0.055 at the centered means. The slopes differ by Charter/TPS status: the joint Wald test on the nine interaction terms rejects equal slopes (chi-square = 130 on 9 df, p \< 0.0001), and three of the nine interactions are distinguishable from zero. In each case the slope for charter schools is the TPS slope plus the interaction term, net of the other predictors and of the district- and state-level random effects.
 
 - **Economic disadvantage.** The slope is -0.233 for TPS and -0.233 + 0.115 = -0.118 for charters (interaction SE 0.027, p \< 0.001). A 10-percentage-point higher share of economically disadvantaged students is associated with a learning rate 0.023 GCS lower in TPS and 0.012 GCS lower in charters. Poverty is associated with lower learning rates in both, about half as steeply in charters.
 - **Grade span.** The slope is +0.010 per additional grade for TPS and +0.010 - 0.011 = about zero for charters (interaction SE 0.004, p = 0.002). A broader grade span is associated with a higher learning rate in TPS, but not in charters.
@@ -1729,6 +1729,6 @@ ggsave("figs/t_quantile_qq.png", p_t_qq, width = 10, height = 5, dpi = 300)
 
 The other six interactions (the LEP, Black, Hispanic, and Asian shares, enrollment, and district economic disadvantage) are not distinguishable from zero. The signs of the three interactions above are the same in all five fits (`lmer` and the four `brms` fits): the economic disadvantage interaction is positive (0.08 to 0.115), and the grade span and district SES interactions are negative. The economic disadvantage and district SES interactions are distinguishable from zero in all five fits, but the grade span interaction is not under the two t4 fits (-0.006, with an interval that includes zero).
 
-**Signal vs. noise (RQ1c).** The Gaussian error model fits poorly, with heavy tails in the outcome and in every set of residuals. A t4 error structure that also uses each school's reported standard error is clearly preferred under LOO-CV, and the signs of the main Charter/TPS and interaction findings hold under it. The charter gap and the economic disadvantage and district SES interactions remain distinguishable from zero under t4 + se, but the grade span interaction and the Mundlak term (the district charter share) do not.
+**Signal vs. noise (RQ1c).** The Gaussian error model fits poorly, with heavy tails in the outcome and in every set of residuals. A t4 error structure that also uses each school's reported standard error is clearly preferred under LOO-CV, and the signs of the main Charter/TPS and interaction findings hold under it. The charter gap and the economic disadvantage and district SES interactions remain distinguishable from zero under t4 + se, but the grade span interaction and the Mundlak term (the district charter share) do not. A frequentist Gaussian fit with the same additive use of the standard errors gives the same estimates as the Bayesian one, so these changes are due to the t4 error structure, not to the standard errors or the priors. The same fit attributes about 17% of the school-level residual variance to sampling error (17% for TPS, 15% for charters), so the greater heterogeneity of charter schools within districts is real variation, not noise.
 
 **Ecological analysis (RQ2).** Within a district, charters tend to be smaller and to span more grades than TPS, and their composition differs. The share of charters in a district also depends heavily on the state.
